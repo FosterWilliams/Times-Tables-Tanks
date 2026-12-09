@@ -879,25 +879,30 @@ function botLevelUp(L){if(L>lastSeenLv&&(me.playing||teacherView))toast('⚠️ 
 function damageBot(i,d,by){const b=bots[i];if(!b||b.dead)return;b.hp-=d;puff(b.x,b.y);
   if(b.hp<=0){b.dead=true;b.respawn=coop()?Math.max(2,5-.3*botLevel):5;boom(b.x,b.y,'#8B95A7');if(coop()){botKills++;const need=Math.max(4,playingPeers().length+(me.playing?1:0));const L=Math.min(10,1+Math.floor(botKills/need));if(L>botLevel){botLevel=L;botLevelUp(L)}}if(by==='me')creditKill('a robot tank');else koOut.push({by,n:++koSeq,t:now(),b:1})}}
 function newBot(){const s=freeSpot();const BS=botStats(curBotLevel());return{ghost:bots.length>=3&&bots.filter(b=>b.ghost).length<Math.floor((bots.length+1)/5),hunter:bots.filter(b=>b.hunter).length<Math.ceil((bots.length+1)/2),hunt:null,huntT:0,x:s.x,y:s.y,a:Math.random()*PI2,ta:0,hp:BS.hp,dead:false,respawn:0,cd:1+Math.random()*2,think:Math.random()*.35,tgt:null,path:null,side:Math.random()<.5?1:-1,stuck:0}}
-let leaderId=null,wasLeader=false,leadToastT=-1e9;
-function computeLeader(){let best=null,bs=0;if(coop()){leaderId=null;wasLeader=false;return}
+let leaderId=null,wasLeader=false,leadToastT=-1e9,leadTeam=null,lastLeadTeam=null;
+function computeLeader(){let best=null,bs=0;leadTeam=null;if(coop()){leaderId=null;wasLeader=false;return}
+  if(teamOn()){leaderId=null;wasLeader=false;const t={blue:0,pink:0};for(const r of participants())if(TEAMS[r.tm])t[r.tm]+=r.s;
+    leadTeam=t.blue>t.pink?'blue':t.pink>t.blue?'pink':null;
+    if(leadTeam!==lastLeadTeam){lastLeadTeam=leadTeam;if(leadTeam&&me.playing&&!out&&phase()==='running')toast(leadTeam===me.team?'👑 Your team is in the lead! The bots are coming for your team':'👑 '+TEAMS[leadTeam].n+' team is in the lead, and the bots are going after them')}
+    return}
   if(me.playing&&!me.dead&&!out&&!teacherView){const sc=me.kills*10+me.correct;if(sc>bs){bs=sc;best='me'}}
   for(const p of playingPeers()){const pr=p.presence;if(pr.mid!==match.id||pr.dead||pr.out)continue;const sc=num(pr.k)*10+num(pr.c);if(sc>bs){bs=sc;best=p.peer}}
   leaderId=best;const lead=best==='me';
   if(lead&&!wasLeader&&now()-leadToastT>15000&&phase()==='running'){leadToastT=now();toast('👑 You’re in the lead! The bots are hunting you down')}
   wasLeader=lead}
 function updateBots(dt,humansN){const ph=phase(),dm=botDM();if(botLvFor!==match.id){botLvFor=match.id;botKills=0;botLevel=1;lastSeenLv=1}const BS=botStats(curBotLevel());
-  if(dm){if(botsFor!==match.id&&phase()==='running'){botsFor=match.id;bots=[];const n=clamp(3+Math.round(humansN/4),3,8);for(let i=0;i<n;i++)bots.push(newBot())}}
-  else{botsFor=null;const want=coop()?clamp(Math.max(6,3*humansN)+(botLevel-1)*Math.max(2,Math.ceil(humansN/4)),6,Math.max(20,3*humansN+20)):clamp(6+Math.round(humansN/4),6,12);while(bots.length<want)bots.push(newBot());while(bots.length>want)bots.pop()}
-  const humans=[];if(me.playing&&!me.dead&&!out&&me.fort<0)humans.push({id:'me',x:me.x,y:me.y,self:true,s:me.kills*10+me.correct});
-  for(const p of peersSnap){if(p.sameTab)continue;const pr=p.presence;if(!pr||pr.v!==1||pr.dead||pr.out||isFort(pr))continue;const s=rs.get(p.peer);if(s)humans.push({id:p.peer,x:s.x,y:s.y,s:num(pr.k)*10+num(pr.c)})}
+  if(dm){if(botsFor!==match.id&&phase()==='running'){botsFor=match.id;bots=[];const n=teamOn()?Math.max(2,humansN):clamp(3+Math.round(humansN/4),3,8);for(let i=0;i<n;i++)bots.push(newBot())}}
+  else{botsFor=null;const want=coop()?clamp(Math.max(6,3*humansN)+(botLevel-1)*Math.max(2,Math.ceil(humansN/4)),6,Math.max(20,3*humansN+20)):teamOn()?Math.max(2,humansN):clamp(6+Math.round(humansN/4),6,12);while(bots.length<want)bots.push(newBot());while(bots.length>want)bots.pop()}
+  const humans=[];if(me.playing&&!me.dead&&!out&&me.fort<0)humans.push({id:'me',x:me.x,y:me.y,self:true,s:me.kills*10+me.correct,tm:me.team});
+  for(const p of peersSnap){if(p.sameTab)continue;const pr=p.presence;if(!pr||pr.v!==1||pr.dead||pr.out||isFort(pr))continue;const s=rs.get(p.peer);if(s)humans.push({id:p.peer,x:s.x,y:s.y,s:num(pr.k)*10+num(pr.c),tm:pr.tm})}
   for(const b of bots){
     if(b.dead){if(dm)continue;b.respawn-=dt;if(b.respawn<=0){const s=freeSpot();Object.assign(b,{x:s.x,y:s.y,hp:BS.hp,dead:false,tgt:null,path:null})}continue}
     b.cd-=dt;b.think-=dt;
     if(b.think<=0){b.think=.35;let best=null,bd=BS.range;const L=leaderId&&humans.find(x=>x.id===leaderId);
-      if(L){const d=Math.hypot(L.x-b.x,L.y-b.y);if(d<700&&(b.ghost||los(b.x,b.y,L.x,L.y)))best=L.id}
-      if(!best){let bs=-1;for(const h of humans){const d=Math.hypot(h.x-b.x,h.y-b.y);const sc=coop()?0:h.s;if(d<BS.range&&(sc>bs||(sc===bs&&d<bd))&&(b.ghost||los(b.x,b.y,h.x,h.y))){bs=sc;bd=d;best=h.id}}}
-      b.tgt=best;let HT=L;if(coop()){HT=null;let nd=1e9;for(const h of humans){const d=Math.hypot(h.x-b.x,h.y-b.y);if(d<nd){nd=d;HT=h}}}const hunt=!best&&HT&&b.hunter?HT.id:null;if(hunt!==b.hunt){b.hunt=hunt;b.path=null;b.huntT=0}}
+      if(leadTeam){let ld=700;for(const h of humans)if(h.tm===leadTeam){const d=Math.hypot(h.x-b.x,h.y-b.y);if(d<ld&&(b.ghost||los(b.x,b.y,h.x,h.y))){ld=d;best=h.id}}}
+      else if(L){const d=Math.hypot(L.x-b.x,L.y-b.y);if(d<700&&(b.ghost||los(b.x,b.y,L.x,L.y)))best=L.id}
+      if(!best&&!leadTeam){let bs=-1;for(const h of humans){const d=Math.hypot(h.x-b.x,h.y-b.y);const sc=coop()||teamOn()?0:h.s;if(d<BS.range&&(sc>bs||(sc===bs&&d<bd))&&(b.ghost||los(b.x,b.y,h.x,h.y))){bs=sc;bd=d;best=h.id}}}
+      b.tgt=best;let HT=L;if(coop()||teamOn()){HT=null;let nd=1e9;for(const h of humans){if(leadTeam&&h.tm!==leadTeam)continue;const d=Math.hypot(h.x-b.x,h.y-b.y);if(d<nd){nd=d;HT=h}}}const hunt=!best&&HT&&(b.hunter||!!leadTeam)?HT.id:null;if(hunt!==b.hunt){b.hunt=hunt;b.path=null;b.huntT=0}}
     let mx=0,my=0;const h=b.tgt&&humans.find(x=>x.id===b.tgt);
     if(h){const ang=Math.atan2(h.y-b.y,h.x-b.x),d=Math.hypot(h.x-b.x,h.y-b.y)||1,dx=(h.x-b.x)/d,dy=(h.y-b.y)/d;b.ta=toward(b.ta,ang,2.4*dt);b.path=null;
       if(d>300){mx=dx;my=dy}else if(d<190){mx=-dx;my=-dy}else{mx=-dy*b.side;my=dx*b.side}
@@ -1027,7 +1032,7 @@ function updateHud(){const pc=$('#pwChip');const act=me.pw&&now()<me.pw.until&&!
   const s=me.hp+'|'+me.ammo+'|'+me.kills;if(s===hudCache)return;hudCache=s;const bar=$('#hpbar');bar.style.width=me.hp+'%';bar.style.background=me.hp>50?'var(--good)':me.hp>25?'var(--amber)':'var(--bad)';
   $('#ammo').textContent=me.ammo;$('#fireAmmo').textContent=me.ammo;$('#kills').textContent=me.kills}
 function updateBoard(){const rows=participants();const ol=$('#boardList');ol.replaceChildren();const lim=vw<500?4:8;
-  if(coop()){const kk=rows.reduce((a,r)=>a+r.k,0);$('#boardTitle').textContent='🤖 Lv '+curBotLevel()+' · Class 💥 '+kk}else if(teamOn()){const t={blue:0,pink:0};rows.forEach(r=>{if(TEAMS[r.tm])t[r.tm]+=r.s});$('#boardTitle').textContent='🔵 '+t.blue+'  ·  🩷 '+t.pink}else $('#boardTitle').textContent=MODES[match.mode]||'Leaderboard';
+  if(coop()){const kk=rows.reduce((a,r)=>a+r.k,0);$('#boardTitle').textContent='🤖 Lv '+curBotLevel()+' · Class 💥 '+kk}else if(teamOn()){const t={blue:0,pink:0};rows.forEach(r=>{if(TEAMS[r.tm])t[r.tm]+=r.s});$('#boardTitle').textContent=(leadTeam==='blue'?'👑':'')+'🔵 '+t.blue+'  ·  🩷 '+t.pink+(leadTeam==='pink'?' 👑':'')}else $('#boardTitle').textContent=MODES[match.mode]||'Leaderboard';
   rows.slice(0,lim).forEach(r=>{const li=document.createElement('li');li.className=(r.me?'me':'')+(r.out&&match.mode==='deathmatch'?' outp':'');const d=document.createElement('span');d.className='dot';d.style.background=r.col;
     const n=document.createElement('span');n.className='n';n.textContent=r.nm+(r.me?' (you)':'');const b=document.createElement('b');b.textContent=r.s;li.append(d,n,b);ol.appendChild(li)});
   $('#board').style.display=rows.length?'':'none'}
