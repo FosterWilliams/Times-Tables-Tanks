@@ -699,7 +699,7 @@ function setupForm(el,m,onChange){el.replaceChildren();
   const opt=(row,label,on,fn)=>{const b=document.createElement('button');b.type='button';b.className='opt';b.textContent=label;b.setAttribute('aria-pressed',on);b.onclick=()=>{fn();setupForm(el,m,onChange);onChange&&onChange()};row.appendChild(b)};
   let r=sec('Map');for(const k in MAPS)opt(r,MAPS[k].e+' '+MAPS[k].n,m.map===k,()=>m.map=k);
   r=sec('Game mode');for(const k in MODES)opt(r,MODES[k],m.mode===k,()=>m.mode=k);
-  const md=document.createElement('p');md.className='note';md.textContent={free:'Drop in any time, no clock. Knocked-out tanks rebuild.',timed:'Battle for points against the clock. Knocked-out tanks come back in a quieter part of the map.',deathmatch:'One life each. Once your tank is knocked out, you’re out. Last tank standing wins.',coop:'The whole class teams up against the bots. No friendly fire. Every time the class knocks out enough bots, the bots level up: more of them, tougher, faster and better shots.'}[m.mode];el.appendChild(md);
+  const md=document.createElement('p');md.className='note';md.textContent={free:'Drop in any time, no clock. Knocked-out tanks rebuild.',timed:'Battle for points against the clock. Knocked-out tanks come back in a quieter part of the map.',deathmatch:'One life each. Once your tank is knocked out, you’re out. Last tank standing wins.',coop:'The whole class teams up against the bots, with at least 3 bots for every pupil. No friendly fire. Every time the class knocks out enough bots, the bots level up: more of them, tougher, faster and better shots.'}[m.mode];el.appendChild(md);
   if(m.mode==='timed'||m.mode==='coop'){r=sec('Length');[3,5,8,10].forEach(n=>opt(r,n+' min',m.dur===n*60,()=>m.dur=n*60))}
   r=sec('Questions');opt(r,'Scratch',!m.handicap,()=>m.handicap=false);opt(r,'Handicap',!!m.handicap,()=>m.handicap=true);
   const hn=document.createElement('p');hn.className='note';hn.textContent=m.handicap?'Quick, accurate answerers move up to harder tables. Anyone finding it tough moves down to easier ones.':'Everyone answers the times tables you pick below.';el.appendChild(hn);
@@ -876,7 +876,7 @@ function curBotLevel(){if(!coop())return 1;if(iAmHost)return botLevel;const hp=p
 function botLevelUp(L){if(L>lastSeenLv&&(me.playing||teacherView))toast('⚠️ The bots are levelling up! Bot level '+L);lastSeenLv=L}
 function damageBot(i,d,by){const b=bots[i];if(!b||b.dead)return;b.hp-=d;puff(b.x,b.y);
   if(b.hp<=0){b.dead=true;b.respawn=coop()?Math.max(2,5-.3*botLevel):5;boom(b.x,b.y,'#8B95A7');if(coop()){botKills++;const need=Math.max(4,playingPeers().length+(me.playing?1:0));const L=Math.min(10,1+Math.floor(botKills/need));if(L>botLevel){botLevel=L;botLevelUp(L)}}if(by==='me')creditKill('a robot tank');else koOut.push({by,n:++koSeq,t:now(),b:1})}}
-function newBot(){const s=freeSpot();const BS=botStats(curBotLevel());return{hunter:bots.filter(b=>b.hunter).length<Math.ceil((bots.length+1)/2),hunt:null,huntT:0,x:s.x,y:s.y,a:Math.random()*PI2,ta:0,hp:BS.hp,dead:false,respawn:0,cd:1+Math.random()*2,think:0,tgt:null,path:null,side:Math.random()<.5?1:-1,stuck:0}}
+function newBot(){const s=freeSpot();const BS=botStats(curBotLevel());return{hunter:bots.filter(b=>b.hunter).length<Math.ceil((bots.length+1)/2),hunt:null,huntT:0,x:s.x,y:s.y,a:Math.random()*PI2,ta:0,hp:BS.hp,dead:false,respawn:0,cd:1+Math.random()*2,think:Math.random()*.35,tgt:null,path:null,side:Math.random()<.5?1:-1,stuck:0}}
 let leaderId=null,wasLeader=false,leadToastT=-1e9;
 function computeLeader(){let best=null,bs=0;
   if(me.playing&&!me.dead&&!out&&!teacherView){const sc=me.kills*10+me.correct;if(sc>bs){bs=sc;best='me'}}
@@ -886,7 +886,7 @@ function computeLeader(){let best=null,bs=0;
   wasLeader=lead}
 function updateBots(dt,humansN){const ph=phase(),dm=botDM();if(botLvFor!==match.id){botLvFor=match.id;botKills=0;botLevel=1;lastSeenLv=1}const BS=botStats(curBotLevel());
   if(dm){if(botsFor!==match.id&&phase()==='running'){botsFor=match.id;bots=[];const n=clamp(3+Math.round(humansN/4),3,8);for(let i=0;i<n;i++)bots.push(newBot())}}
-  else{botsFor=null;const want=coop()?clamp(6+Math.round(humansN/4)+2*(botLevel-1),6,20):clamp(6+Math.round(humansN/4),6,12);while(bots.length<want)bots.push(newBot());while(bots.length>want)bots.pop()}
+  else{botsFor=null;const want=coop()?clamp(Math.max(6,3*humansN)+(botLevel-1)*Math.max(2,Math.ceil(humansN/4)),6,Math.max(20,3*humansN+20)):clamp(6+Math.round(humansN/4),6,12);while(bots.length<want)bots.push(newBot());while(bots.length>want)bots.pop()}
   const humans=[];if(me.playing&&!me.dead&&!out&&me.fort<0)humans.push({id:'me',x:me.x,y:me.y,self:true,s:me.kills*10+me.correct});
   for(const p of peersSnap){if(p.sameTab)continue;const pr=p.presence;if(!pr||pr.v!==1||pr.dead||pr.out||isFort(pr))continue;const s=rs.get(p.peer);if(s)humans.push({id:p.peer,x:s.x,y:s.y,s:num(pr.k)*10+num(pr.c)})}
   for(const b of bots){
@@ -957,7 +957,7 @@ function update(dt){
       if(now()-lastGiftToast>2500){lastGiftToast=now();toast('🤝 '+s.nm+' sent you '+(sh?'+'+sh+' shells, ':'')+'+'+hh+' armour')}}
     if(Array.isArray(pr.ko))for(const e of pr.ko){if(!e||typeof e!=='object')continue;const key='k'+p.peer+':'+e.n;if(seen.has(key))continue;seen.add(key);if(myPeer&&e.by===myPeer)creditKill(e.b?'a robot tank':s.nm)}}
   if(seen.size>4000)seen.clear();
-  if(!iAmHost){const hp=peersSnap.find(p=>p.peer===hostPeer);const arr=hp&&hp.presence&&Array.isArray(hp.presence.bots)?hp.presence.bots.slice(0,20):[];
+  if(!iAmHost){const hp=peersSnap.find(p=>p.peer===hostPeer);const arr=hp&&hp.presence&&Array.isArray(hp.presence.bots)?hp.presence.bots.slice(0,150):[];
     rbots.length=arr.length;arr.forEach((v,i)=>{if(!Array.isArray(v))return;const x=num(v[0]),y=num(v[1]),dead=num(v[4])<=0;let s=rbots[i];
       if(!s){rbots[i]={x,y,a:num(v[2]),ta:num(v[3]),hp:num(v[4]),dead};return}
       if(Math.hypot(x-s.x,y-s.y)>200){s.x=x;s.y=y}else{s.x+=(x-s.x)*k;s.y+=(y-s.y)*k}
@@ -1015,7 +1015,9 @@ function sendPresence(){if(!room||teacherView||!entered)return;const t=now();dmg
     dmg:dmgOut.slice(-12).map(e=>e.s?{to:e.to,i:e.i,d:e.d,s:1}:{to:e.to,i:e.i,d:e.d,at:e.at}),ko:koOut.slice(-8).map(e=>e.b?{by:e.by,n:e.n,b:1}:{by:e.by,n:e.n}),hl:out&&helping?helping:'',gift:(giftOut=giftOut.filter(e=>t-e.t<4000)).slice(-10).map(e=>({to:e.to,i:e.i,s:e.s,h:e.h})),
     pw:pw((me.pw||{}).k)?me.pw.k:'',gb:myGrab,bx:iAmHost&&me.playing?boxes.map(b=>[b.id,Math.round(b.x),Math.round(b.y)]):null,aw:iAmHost&&me.playing?awards.map(a=>({id:a.id,to:a.to,k:a.k})):null,
     blv:iAmHost&&coop()?botLevel:0,bk:iAmHost&&coop()?botKills:0,
-    bots:iAmHost&&me.playing?bots.map(b=>[Math.round(b.x),Math.round(b.y),+b.a.toFixed(2),+b.ta.toFixed(2),b.dead?0:Math.round(b.hp)]):null}).catch(()=>{})}
+    bots:iAmHost&&me.playing?botsPayload():null}).catch(()=>{})}
+let botsPay=null,botsPayT=0;
+function botsPayload(){const t=now();if(!botsPay||t-botsPayT>200){botsPayT=t;botsPay=bots.map(b=>[Math.round(b.x),Math.round(b.y),+b.a.toFixed(1),+b.ta.toFixed(1),b.dead?0:Math.round(b.hp)])}return botsPay}
 let hudCache='';
 function updateHud(){const pc=$('#pwChip');const act=me.pw&&now()<me.pw.until&&!me.dead;const pt=act?POWERS[me.pw.k].e+' '+POWERS[me.pw.k].n+' '+Math.ceil((me.pw.until-now())/1000)+'s':'';
   if(pc.textContent!==pt){pc.textContent=pt;pc.hidden=!pt}
