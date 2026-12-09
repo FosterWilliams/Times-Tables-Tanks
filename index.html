@@ -880,7 +880,7 @@ function damageBot(i,d,by){const b=bots[i];if(!b||b.dead)return;b.hp-=d;puff(b.x
   if(b.hp<=0){b.dead=true;b.respawn=coop()?Math.max(2,5-.3*botLevel):5;boom(b.x,b.y,'#8B95A7');if(coop()){botKills++;const need=Math.max(4,playingPeers().length+(me.playing?1:0));const L=Math.min(10,1+Math.floor(botKills/need));if(L>botLevel){botLevel=L;botLevelUp(L)}}if(by==='me')creditKill('a robot tank');else koOut.push({by,n:++koSeq,t:now(),b:1})}}
 function newBot(){const s=freeSpot();const BS=botStats(curBotLevel());return{ghost:bots.length>=3&&bots.filter(b=>b.ghost).length<Math.floor((bots.length+1)/5),hunter:bots.filter(b=>b.hunter).length<Math.ceil((bots.length+1)/2),hunt:null,huntT:0,x:s.x,y:s.y,a:Math.random()*PI2,ta:0,hp:BS.hp,dead:false,respawn:0,cd:1+Math.random()*2,think:Math.random()*.35,tgt:null,path:null,side:Math.random()<.5?1:-1,stuck:0}}
 let leaderId=null,wasLeader=false,leadToastT=-1e9;
-function computeLeader(){let best=null,bs=0;
+function computeLeader(){let best=null,bs=0;if(coop()){leaderId=null;wasLeader=false;return}
   if(me.playing&&!me.dead&&!out&&!teacherView){const sc=me.kills*10+me.correct;if(sc>bs){bs=sc;best='me'}}
   for(const p of playingPeers()){const pr=p.presence;if(pr.mid!==match.id||pr.dead||pr.out)continue;const sc=num(pr.k)*10+num(pr.c);if(sc>bs){bs=sc;best=p.peer}}
   leaderId=best;const lead=best==='me';
@@ -896,8 +896,8 @@ function updateBots(dt,humansN){const ph=phase(),dm=botDM();if(botLvFor!==match.
     b.cd-=dt;b.think-=dt;
     if(b.think<=0){b.think=.35;let best=null,bd=BS.range;const L=leaderId&&humans.find(x=>x.id===leaderId);
       if(L){const d=Math.hypot(L.x-b.x,L.y-b.y);if(d<700&&(b.ghost||los(b.x,b.y,L.x,L.y)))best=L.id}
-      if(!best){let bs=-1;for(const h of humans){const d=Math.hypot(h.x-b.x,h.y-b.y);if(d<BS.range&&(h.s>bs||(h.s===bs&&d<bd))&&(b.ghost||los(b.x,b.y,h.x,h.y))){bs=h.s;bd=d;best=h.id}}}
-      b.tgt=best;const hunt=!best&&L&&b.hunter?L.id:null;if(hunt!==b.hunt){b.hunt=hunt;b.path=null;b.huntT=0}}
+      if(!best){let bs=-1;for(const h of humans){const d=Math.hypot(h.x-b.x,h.y-b.y);const sc=coop()?0:h.s;if(d<BS.range&&(sc>bs||(sc===bs&&d<bd))&&(b.ghost||los(b.x,b.y,h.x,h.y))){bs=sc;bd=d;best=h.id}}}
+      b.tgt=best;let HT=L;if(coop()){HT=null;let nd=1e9;for(const h of humans){const d=Math.hypot(h.x-b.x,h.y-b.y);if(d<nd){nd=d;HT=h}}}const hunt=!best&&HT&&b.hunter?HT.id:null;if(hunt!==b.hunt){b.hunt=hunt;b.path=null;b.huntT=0}}
     let mx=0,my=0;const h=b.tgt&&humans.find(x=>x.id===b.tgt);
     if(h){const ang=Math.atan2(h.y-b.y,h.x-b.x),d=Math.hypot(h.x-b.x,h.y-b.y)||1,dx=(h.x-b.x)/d,dy=(h.y-b.y)/d;b.ta=toward(b.ta,ang,2.4*dt);b.path=null;
       if(d>300){mx=dx;my=dy}else if(d<190){mx=-dx;my=-dy}else{mx=-dy*b.side;my=dx*b.side}
